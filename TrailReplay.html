@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#050810">
+<title>TrailReplay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root {
+  --bg: #050810;
+  --bg2: #0d1420;
+  --card: #111827;
+  --border: #1e2d3d;
+  --cyan: #4affe4;
+  --orange: #ff6b35;
+  --purple: #7b61ff;
+  --green: #34d399;
+  --red: #f87171;
+  --text: #f0f4f8;
+  --muted: #6b7280;
+  --hint: #374151;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; }
+
+/* ── SCREENS ── */
+.screen { position: fixed; inset: 0; display: flex; flex-direction: column; transition: opacity .3s, transform .3s; }
+.screen.hidden { opacity: 0; pointer-events: none; transform: translateX(30px); }
+
+/* ── HOME ── */
+#home { background: var(--bg); }
+.home-header {
+  padding: 52px 20px 16px;
+  background: linear-gradient(180deg, #050810 60%, transparent);
+  position: relative; z-index: 2;
+}
+.logo { font-family: 'Orbitron', sans-serif; font-size: 22px; color: var(--cyan); letter-spacing: 3px; }
+.logo span { color: var(--orange); }
+.sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.track-list { flex: 1; overflow-y: auto; padding: 8px 16px 100px; }
+.track-list::-webkit-scrollbar { display: none; }
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  height: 60vh; gap: 12px; opacity: .6;
+}
+.empty-icon { font-size: 64px; }
+.empty-text { font-size: 15px; color: var(--muted); text-align: center; line-height: 1.6; }
+
+.track-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+  padding: 14px; margin-bottom: 10px; cursor: pointer;
+  transition: transform .15s, box-shadow .15s;
+  -webkit-tap-highlight-color: transparent;
+}
+.track-card:active { transform: scale(.98); }
+.track-card-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px; }
+.track-name { font-size: 15px; font-weight: 600; color: var(--text); flex: 1; }
+.track-badge {
+  font-size: 11px; color: var(--cyan); background: rgba(74,255,228,.08);
+  border: 1px solid rgba(74,255,228,.2); border-radius: 6px; padding: 2px 8px; margin-left: 8px; white-space: nowrap;
+}
+.track-date { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.track-stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+.stat-item { text-align: center; }
+.stat-val { font-family: 'Orbitron', sans-serif; font-size: 16px; color: var(--text); }
+.stat-val.cyan { color: var(--cyan); }
+.stat-val.orange { color: var(--orange); }
+.stat-lbl { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.mini-map-preview { width: 100%; height: 80px; border-radius: 10px; overflow: hidden; margin-bottom: 10px; background: var(--bg2); position: relative; }
+.mini-canvas { width: 100%; height: 100%; }
+.has-video { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--cyan); margin-top: 6px; }
+
+.fab {
+  position: fixed; bottom: 32px; right: 24px;
+  background: var(--cyan); color: var(--bg); border: none; border-radius: 28px;
+  padding: 16px 24px; font-family: 'Orbitron', sans-serif; font-size: 13px; font-weight: 700;
+  letter-spacing: 1px; cursor: pointer; display: flex; align-items: center; gap: 8px;
+  box-shadow: 0 0 32px rgba(74,255,228,.4); z-index: 10;
+  transition: transform .15s, box-shadow .15s;
+}
+.fab:active { transform: scale(.95); box-shadow: 0 0 16px rgba(74,255,228,.3); }
+
+/* ── RECORD ── */
+#record { background: var(--bg); }
+#map { flex: 1; }
+.leaflet-container { background: #0d1420 !important; }
+
+.record-hud {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 1000;
+  background: linear-gradient(180deg, rgba(5,8,16,.95) 0%, transparent 100%);
+  padding: 48px 16px 24px;
+}
+.hud-row1 { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.btn-icon {
+  width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--border);
+  background: rgba(17,24,39,.8); color: var(--text); font-size: 18px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.hud-title { font-family: 'Orbitron', sans-serif; font-size: 14px; color: var(--text); flex: 1; text-align: center; }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--red); animation: blink 1s infinite; }
+@keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: .2; } }
+
+.big-timer {
+  font-family: 'Orbitron', sans-serif; font-size: 52px; font-weight: 900;
+  color: #fff; text-align: center; letter-spacing: 2px;
+  text-shadow: 0 0 40px rgba(74,255,228,.3);
+}
+
+.record-bottom {
+  position: absolute; bottom: 0; left: 0; right: 0; z-index: 1000;
+  background: linear-gradient(0deg, rgba(5,8,16,.98) 70%, transparent 100%);
+  padding: 16px 16px 36px;
+}
+.stats-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+.stats-grid .stat-item { background: rgba(255,255,255,.04); border-radius: 10px; padding: 10px 6px; }
+.stats-grid .stat-val { font-size: 18px; }
+
+.btn-row { display: flex; align-items: center; justify-content: center; gap: 24px; }
+.btn-cam {
+  width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--border);
+  background: rgba(17,24,39,.9); font-size: 22px; cursor: pointer; display: flex;
+  align-items: center; justify-content: center;
+}
+.btn-cam:disabled { opacity: .3; }
+.btn-start {
+  width: 160px; height: 52px; border-radius: 26px; border: none;
+  font-family: 'Orbitron', sans-serif; font-size: 14px; font-weight: 700;
+  cursor: pointer; transition: background .2s, box-shadow .2s;
+}
+.btn-start.start { background: var(--cyan); color: var(--bg); box-shadow: 0 0 24px rgba(74,255,228,.4); }
+.btn-start.stop { background: var(--orange); color: #fff; box-shadow: 0 0 24px rgba(255,107,53,.4); }
+.photo-flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 9999; transition: opacity .15s; }
+.photo-flash.flash { opacity: .8; }
+
+/* ── REPLAY ── */
+#replay { background: var(--bg); }
+#replay-map { flex: 1; }
+
+.replay-top {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 1000;
+  background: linear-gradient(180deg, rgba(5,8,16,.95) 0%, transparent 100%);
+  padding: 48px 16px 20px;
+}
+.replay-title-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.replay-name { font-size: 15px; font-weight: 600; flex: 1; }
+.btn-export {
+  background: var(--cyan); color: var(--bg); border: none; border-radius: 16px;
+  padding: 7px 14px; font-family: 'Orbitron', sans-serif; font-size: 11px; cursor: pointer;
+}
+.replay-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.replay-summary .stat-item { background: rgba(255,255,255,.04); border-radius: 8px; padding: 8px 4px; }
+.replay-summary .stat-val { font-size: 13px; }
+
+.replay-bottom {
+  position: absolute; bottom: 0; left: 0; right: 0; z-index: 1000;
+  background: linear-gradient(0deg, rgba(5,8,16,.98) 70%, transparent 100%);
+  padding: 12px 16px 36px;
+}
+.live-stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.live-stats .stat-item { text-align: center; }
+.live-stats .stat-val { font-size: 20px; }
+
+.seek-wrap { margin-bottom: 10px; position: relative; }
+input[type=range] {
+  width: 100%; height: 4px; border-radius: 2px; cursor: pointer;
+  -webkit-appearance: none; background: var(--border);
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--cyan); border: 2px solid var(--bg); margin-top: -7px;
+}
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; }
+
+.ctrl-row { display: flex; align-items: center; justify-content: center; gap: 20px; }
+.btn-ctrl {
+  width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border);
+  background: rgba(17,24,39,.8); color: var(--text); font-size: 16px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.btn-play {
+  width: 56px; height: 56px; border-radius: 50%; border: none;
+  background: var(--cyan); color: var(--bg); font-size: 22px; cursor: pointer;
+  box-shadow: 0 0 24px rgba(74,255,228,.4);
+}
+.btn-speed {
+  min-width: 52px; height: 36px; border-radius: 18px; border: 1px solid var(--border);
+  background: rgba(17,24,39,.8); color: var(--muted); font-family: 'Orbitron', sans-serif;
+  font-size: 12px; cursor: pointer;
+}
+
+/* ── VIDEO EXPORT ── */
+#export-modal {
+  position: fixed; inset: 0; z-index: 9000; background: rgba(5,8,16,.9);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 20px; padding: 32px;
+}
+#export-modal.hidden { display: none; }
+.export-title { font-family: 'Orbitron', sans-serif; font-size: 18px; color: var(--cyan); }
+.export-sub { font-size: 13px; color: var(--muted); text-align: center; line-height: 1.6; }
+.export-progress-track { width: 100%; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+.export-progress-fill { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--purple)); border-radius: 4px; transition: width .3s; }
+.export-pct { font-family: 'Orbitron', sans-serif; font-size: 28px; color: var(--text); }
+.btn-cancel { background: none; border: 1px solid var(--border); border-radius: 12px; color: var(--muted); padding: 10px 24px; cursor: pointer; font-size: 13px; }
+
+/* ── START DIALOG ── */
+#start-dialog {
+  position: fixed; inset: 0; z-index: 8000; background: rgba(5,8,16,.85);
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  padding-bottom: 40px;
+}
+#start-dialog.hidden { display: none; }
+.dialog-box { background: var(--card); border-radius: 24px 24px 0 0; padding: 28px 20px; width: 100%; border-top: 1px solid var(--border); }
+.dialog-title { font-family: 'Orbitron', sans-serif; font-size: 16px; color: var(--text); margin-bottom: 20px; text-align: center; }
+.activity-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 24px; }
+.act-btn {
+  background: var(--bg2); border: 2px solid var(--border); border-radius: 14px;
+  padding: 16px 8px; cursor: pointer; text-align: center; transition: all .15s;
+}
+.act-btn.selected { border-color: var(--cyan); background: rgba(74,255,228,.08); }
+.act-icon { font-size: 28px; display: block; margin-bottom: 6px; }
+.act-name { font-size: 12px; color: var(--muted); }
+.act-btn.selected .act-name { color: var(--cyan); }
+.btn-go {
+  width: 100%; padding: 16px; border: none; border-radius: 14px;
+  background: var(--cyan); color: var(--bg); font-family: 'Orbitron', sans-serif;
+  font-size: 15px; font-weight: 700; cursor: pointer; letter-spacing: 1px;
+}
+
+/* ── PHOTO STRIP ── */
+.photo-strip { display: flex; gap: 8px; padding: 0 0 8px; overflow-x: auto; margin-bottom: 8px; }
+.photo-strip::-webkit-scrollbar { display: none; }
+.photo-thumb { width: 60px; height: 60px; border-radius: 10px; object-fit: cover; flex-shrink: 0; border: 2px solid var(--border); }
+
+/* ── TOAST ── */
+.toast {
+  position: fixed; top: 80px; left: 50%; transform: translateX(-50%);
+  background: var(--card); border: 1px solid var(--border); border-radius: 20px;
+  padding: 10px 20px; font-size: 13px; color: var(--text); z-index: 9999;
+  opacity: 0; transition: opacity .3s; pointer-events: none; white-space: nowrap;
+}
+.toast.show { opacity: 1; }
+
+/* ── CANVAS OVERLAY (hidden, for video gen) ── */
+#vid-canvas { position: fixed; left: -9999px; top: 0; }
+
+/* ── MAP CUSTOM MARKER ── */
+.my-dot { width: 16px; height: 16px; border-radius: 50%; background: var(--cyan); border: 3px solid #fff; box-shadow: 0 0 16px rgba(74,255,228,.8); }
+.photo-marker { font-size: 22px; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<!-- ── HOME ── -->
+<div id="home" class="screen">
+  <div class="home-header">
+    <div class="logo">TRAIL<span>REPLAY</span></div>
+    <div class="sub">GPS 활동 기록 · 3D 리플레이 · 영상 생성</div>
+  </div>
+  <div class="track-list" id="track-list">
+    <div class="empty-state" id="empty-state">
+      <div class="empty-icon">🏃</div>
+      <div class="empty-text">아직 기록된 활동이 없어요<br>아래 버튼을 눌러 시작하세요!</div>
+    </div>
+  </div>
+  <button class="fab" onclick="showScreen('record')">
+    <span>●</span> 기록 시작
+  </button>
+</div>
+
+<!-- ── RECORD ── -->
+<div id="record" class="screen hidden">
+  <div id="map"></div>
+
+  <div class="record-hud">
+    <div class="hud-row1">
+      <div class="btn-icon" onclick="leaveRecord()">←</div>
+      <div class="hud-title" id="hud-activity">대기 중</div>
+      <div class="rec-dot" id="rec-dot" style="opacity:0"></div>
+    </div>
+    <div class="big-timer" id="big-timer">00:00</div>
+  </div>
+
+  <div class="record-bottom">
+    <div id="photo-strip-wrap"></div>
+    <div class="stats-grid">
+      <div class="stat-item">
+        <div class="stat-val cyan" id="r-dist">0.00</div>
+        <div class="stat-lbl">km</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-val" id="r-speed">0.0</div>
+        <div class="stat-lbl">km/h 속도</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-val orange" id="r-alt">—</div>
+        <div class="stat-lbl">m 고도</div>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn-cam" id="btn-cam" onclick="takePhoto()" disabled>📷</button>
+      <button class="btn-start start" id="btn-start" onclick="toggleRecord()">▶ 시작</button>
+      <div style="width:52px"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ── REPLAY ── -->
+<div id="replay" class="screen hidden">
+  <div id="replay-map"></div>
+
+  <div class="replay-top">
+    <div class="replay-title-row">
+      <div class="btn-icon" onclick="showScreen('home')">←</div>
+      <div class="replay-name" id="rp-name">—</div>
+      <button class="btn-export" onclick="startExport()">🎬 영상</button>
+    </div>
+    <div class="replay-summary">
+      <div class="stat-item"><div class="stat-val cyan" id="rp-dist">—</div><div class="stat-lbl">거리</div></div>
+      <div class="stat-item"><div class="stat-val" id="rp-dur">—</div><div class="stat-lbl">시간</div></div>
+      <div class="stat-item"><div class="stat-val orange" id="rp-spd">—</div><div class="stat-lbl">최고속도</div></div>
+      <div class="stat-item"><div class="stat-val" style="color:var(--green)" id="rp-elev">—</div><div class="stat-lbl">고도상승</div></div>
+    </div>
+  </div>
+
+  <div class="replay-bottom">
+    <div class="live-stats">
+      <div class="stat-item"><div class="stat-val cyan" id="lv-spd">—</div><div class="stat-lbl">km/h</div></div>
+      <div class="stat-item"><div class="stat-val" id="lv-alt">—</div><div class="stat-lbl">m 고도</div></div>
+      <div class="stat-item"><div class="stat-val" id="lv-dist">—</div><div class="stat-lbl">이동거리</div></div>
+    </div>
+    <div class="seek-wrap">
+      <input type="range" id="seek-bar" min="0" max="1000" value="0" oninput="onSeek(this.value)">
+    </div>
+    <div class="ctrl-row">
+      <button class="btn-ctrl" onclick="seekToStart()">⏮</button>
+      <button class="btn-play" id="btn-play" onclick="togglePlay()">▶</button>
+      <button class="btn-speed" id="btn-speed" onclick="cycleSpeed()">1×</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── START DIALOG ── -->
+<div id="start-dialog" class="hidden">
+  <div class="dialog-box">
+    <div class="dialog-title">활동 유형 선택</div>
+    <div class="activity-grid" id="act-grid"></div>
+    <button class="btn-go" onclick="confirmStart()">▶ 기록 시작</button>
+  </div>
+</div>
+
+<!-- ── EXPORT MODAL ── -->
+<div id="export-modal" class="hidden">
+  <div class="export-title">🎬 영상 생성 중</div>
+  <div class="export-sub">30초 하이라이트 영상을 만들고 있어요<br>잠시만 기다려주세요...</div>
+  <div class="export-pct" id="export-pct">0%</div>
+  <div class="export-progress-track" style="width:100%">
+    <div class="export-progress-fill" id="export-fill" style="width:0%"></div>
+  </div>
+  <button class="btn-cancel" onclick="cancelExport()">취소</button>
+</div>
+
+<!-- 카메라 input (hidden) -->
+<input type="file" id="cam-input" accept="image/*" capture="environment" style="display:none" onchange="onPhoto(event)">
+
+<!-- 플래시 효과 -->
+<div class="photo-flash" id="flash"></div>
+
+<!-- 영상 생성용 숨긴 캔버스 -->
+<canvas id="vid-canvas" width="1080" height="1920"></canvas>
+
+<!-- 토스트 -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════════════════
+const DB_NAME = 'trailreplay';
+let db;
+
+const state = {
+  tracking: false,
+  trackId: null,
+  activityType: 'RUN',
+  startMs: 0,
+  points: [],          // {lat, lng, alt, speed, ts, dist}
+  photos: [],          // {dataUrl, lat, lng, ts, dist}
+  totalDist: 0,
+  lastPos: null,
+  watchId: null,
+  timerInterval: null,
+  elevGain: 0,
+  lastAlt: null,
+  maxSpeed: 0,
+  currentSpeed: 0,
+};
+
+const replay = {
+  track: null,
+  points: [],
+  photos: [],
+  playing: false,
+  idx: 0,
+  speed: 1,
+  interval: null,
+  polyline: null,
+  playedLine: null,
+  dotMarker: null,
+  map: null,
+};
+
+const activities = [
+  { id:'RUN',   icon:'🏃', name:'달리기' },
+  { id:'CYCLE', icon:'🚴', name:'자전거' },
+  { id:'HIKE',  icon:'🥾', name:'하이킹' },
+  { id:'WALK',  icon:'🚶', name:'걷기'   },
+  { id:'SKI',   icon:'⛷️', name:'스키'   },
+  { id:'DRIVE', icon:'🚗', name:'드라이브'},
+];
+
+// ═══════════════════════════════════════════════════════════
+//  INDEXEDDB
+// ═══════════════════════════════════════════════════════════
+function openDB() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = e => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains('tracks'))
+        d.createObjectStore('tracks', { keyPath: 'id', autoIncrement: true });
+    };
+    req.onsuccess = e => { db = e.target.result; res(db); };
+    req.onerror = rej;
+  });
+}
+
+function dbPut(store, data) {
+  return new Promise((res, rej) => {
+    const tx = db.transaction(store, 'readwrite');
+    const req = tx.objectStore(store).put(data);
+    req.onsuccess = e => res(e.target.result);
+    req.onerror = rej;
+  });
+}
+
+function dbGetAll(store) {
+  return new Promise((res, rej) => {
+    const tx = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).getAll();
+    req.onsuccess = e => res(e.target.result);
+    req.onerror = rej;
+  });
+}
+
+function dbGet(store, id) {
+  return new Promise((res, rej) => {
+    const tx = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).get(id);
+    req.onsuccess = e => res(e.target.result);
+    req.onerror = rej;
+  });
+}
+
+// ═══════════════════════════════════════════════════════════
+//  SCREENS
+// ═══════════════════════════════════════════════════════════
+let recMap, recPolyline, recDot;
+
+function showScreen(name) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+  document.getElementById(name).classList.remove('hidden');
+
+  if (name === 'record' && !recMap) initRecordMap();
+  if (name === 'home') loadTrackList();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RECORD MAP
+// ═══════════════════════════════════════════════════════════
+function initRecordMap() {
+  recMap = L.map('map', { zoomControl: false, attributionControl: false })
+    .setView([37.5665, 126.978], 15);
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19
+  }).addTo(recMap);
+
+  recPolyline = L.polyline([], {
+    color: '#4affe4', weight: 5, opacity: .9,
+    lineCap: 'round', lineJoin: 'round'
+  }).addTo(recMap);
+
+  // 위치 아이콘
+  const dotIcon = L.divIcon({ className: '', html: '<div class="my-dot"></div>', iconSize: [16,16], iconAnchor: [8,8] });
+  recDot = L.marker([37.5665, 126.978], { icon: dotIcon }).addTo(recMap);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  RECORDING
+// ═══════════════════════════════════════════════════════════
+function toggleRecord() {
+  if (!state.tracking) {
+    showStartDialog();
+  } else {
+    stopRecord();
+  }
+}
+
+function showStartDialog() {
+  const grid = document.getElementById('act-grid');
+  grid.innerHTML = '';
+  activities.forEach(a => {
+    const b = document.createElement('div');
+    b.className = 'act-btn' + (a.id === state.activityType ? ' selected' : '');
+    b.innerHTML = `<span class="act-icon">${a.icon}</span><div class="act-name">${a.name}</div>`;
+    b.onclick = () => {
+      state.activityType = a.id;
+      grid.querySelectorAll('.act-btn').forEach(x => x.classList.remove('selected'));
+      b.classList.add('selected');
+    };
+    grid.appendChild(b);
+  });
+  document.getElementById('start-dialog').classList.remove('hidden');
+}
+
+function confirmStart() {
+  document.getElementById('start-dialog').classList.add('hidden');
+  startRecord();
+}
+
+async function startRecord() {
+  // GPS 권한 요청
+  if (!navigator.geolocation) { showToast('이 브라우저는 GPS를 지원하지 않아요'); return; }
+
+  state.points = [];
+  state.photos = [];
+  state.totalDist = 0;
+  state.lastPos = null;
+  state.lastAlt = null;
+  state.elevGain = 0;
+  state.maxSpeed = 0;
+  state.startMs = Date.now();
+  state.tracking = true;
+
+  const act = activities.find(a => a.id === state.activityType);
+  document.getElementById('hud-activity').textContent = `${act.icon} ${act.name} 중`;
+  document.getElementById('rec-dot').style.opacity = '1';
+  document.getElementById('btn-start').textContent = '⏹ 중지';
+  document.getElementById('btn-start').className = 'btn-start stop';
+  document.getElementById('btn-cam').disabled = false;
+
+  // 타이머
+  state.timerInterval = setInterval(updateTimer, 1000);
+
+  // GPS 추적
+  state.watchId = navigator.geolocation.watchPosition(
+    onGpsUpdate,
+    err => showToast('GPS 오류: ' + err.message),
+    { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
+  );
+
+  showToast('📍 GPS 추적 시작!');
+}
+
+function onGpsUpdate(pos) {
+  const { latitude: lat, longitude: lng, altitude: alt, speed: spd, accuracy } = pos.coords;
+  const ts = Date.now();
+  const speedKph = spd ? spd * 3.6 : 0;
+
+  // 이전 위치와의 거리
+  let delta = 0;
+  if (state.lastPos) {
+    delta = haversine(state.lastPos.lat, state.lastPos.lng, lat, lng);
+    if (delta < 3) return; // 3m 미만 필터
+    state.totalDist += delta;
+  }
+
+  // 고도 상승
+  if (alt !== null) {
+    if (state.lastAlt !== null && alt > state.lastAlt) {
+      state.elevGain += alt - state.lastAlt;
+    }
+    state.lastAlt = alt;
+  }
+
+  if (speedKph > state.maxSpeed) state.maxSpeed = speedKph;
+  state.currentSpeed = speedKph;
+
+  const pt = { lat, lng, alt: alt || 0, speed: speedKph, ts, dist: state.totalDist };
+  state.points.push(pt);
+  state.lastPos = pt;
+
+  // 지도 업데이트
+  recPolyline.addLatLng([lat, lng]);
+  recDot.setLatLng([lat, lng]);
+  recMap.setView([lat, lng], Math.max(recMap.getZoom(), 15));
+
+  // 스탯 UI
+  document.getElementById('r-dist').textContent = (state.totalDist / 1000).toFixed(2);
+  document.getElementById('r-speed').textContent = speedKph.toFixed(1);
+  if (alt !== null) document.getElementById('r-alt').textContent = Math.round(alt);
+}
+
+function updateTimer() {
+  if (!state.tracking) return;
+  const elapsed = Math.floor((Date.now() - state.startMs) / 1000);
+  const h = Math.floor(elapsed / 3600), m = Math.floor((elapsed % 3600) / 60), s = elapsed % 60;
+  document.getElementById('big-timer').textContent =
+    h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+async function stopRecord() {
+  if (!state.tracking) return;
+  state.tracking = false;
+  clearInterval(state.timerInterval);
+  navigator.geolocation.clearWatch(state.watchId);
+
+  document.getElementById('rec-dot').style.opacity = '0';
+  document.getElementById('btn-start').textContent = '▶ 시작';
+  document.getElementById('btn-start').className = 'btn-start start';
+  document.getElementById('btn-cam').disabled = true;
+  document.getElementById('hud-activity').textContent = '저장 중...';
+
+  const elapsed = Math.floor((Date.now() - state.startMs) / 1000);
+  const act = activities.find(a => a.id === state.activityType);
+
+  // 섬네일 그리기
+  const thumb = drawMiniMap(state.points);
+
+  const track = {
+    name: `${new Date(state.startMs).toLocaleDateString('ko-KR', { month:'numeric', day:'numeric', weekday:'short' })} ${act.icon} ${act.name}`,
+    activityType: state.activityType,
+    startMs: state.startMs,
+    endMs: Date.now(),
+    durationSec: elapsed,
+    distanceM: state.totalDist,
+    maxSpeedKph: state.maxSpeed,
+    avgSpeedKph: elapsed > 0 ? (state.totalDist / 1000) / (elapsed / 3600) : 0,
+    elevGainM: state.elevGain,
+    pointCount: state.points.length,
+    points: state.points,
+    photos: state.photos,
+    thumbnail: thumb,
+  };
+
+  const id = await dbPut('tracks', track);
+  showToast('✅ 활동 저장 완료!');
+  document.getElementById('hud-activity').textContent = '대기 중';
+  document.getElementById('big-timer').textContent = '00:00';
+  document.getElementById('r-dist').textContent = '0.00';
+  document.getElementById('r-speed').textContent = '0.0';
+  document.getElementById('r-alt').textContent = '—';
+  recPolyline.setLatLngs([]);
+  document.getElementById('photo-strip-wrap').innerHTML = '';
+
+  setTimeout(() => showScreen('home'), 800);
+}
+
+function leaveRecord() {
+  if (state.tracking) {
+    if (!confirm('기록 중입니다. 중지하고 저장할까요?')) return;
+    stopRecord(); return;
+  }
+  showScreen('home');
+}
+
+// ── PHOTO ───────────────────────────────────────────────────
+function takePhoto() {
+  document.getElementById('cam-input').click();
+}
+
+function onPhoto(e) {
+  const file = e.target.files[0];
+  if (!file || !state.lastPos) return;
+
+  const flash = document.getElementById('flash');
+  flash.classList.add('flash');
+  setTimeout(() => flash.classList.remove('flash'), 200);
+
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const dataUrl = ev.target.result;
+    const photo = {
+      dataUrl,
+      lat: state.lastPos.lat,
+      lng: state.lastPos.lng,
+      ts: Date.now(),
+      dist: state.totalDist,
+    };
+    state.photos.push(photo);
+
+    // 사진 마커 지도에 추가
+    const photoIcon = L.divIcon({ className: '', html: '<div class="photo-marker">📸</div>', iconSize:[28,28], iconAnchor:[14,14] });
+    L.marker([photo.lat, photo.lng], { icon: photoIcon }).addTo(recMap);
+
+    // 썸네일 스트립
+    const img = document.createElement('img');
+    img.src = dataUrl;
+    img.className = 'photo-thumb';
+    let strip = document.getElementById('photo-strip');
+    if (!strip) {
+      strip = document.createElement('div');
+      strip.id = 'photo-strip';
+      strip.className = 'photo-strip';
+      document.getElementById('photo-strip-wrap').appendChild(strip);
+    }
+    strip.appendChild(img);
+
+    showToast('📸 사진 저장됨');
+  };
+  reader.readAsDataURL(file);
+  e.target.value = '';
+}
+
+// ═══════════════════════════════════════════════════════════
+//  TRACK LIST
+// ═══════════════════════════════════════════════════════════
+async function loadTrackList() {
+  const tracks = await dbGetAll('tracks');
+  const list = document.getElementById('track-list');
+  const empty = document.getElementById('empty-state');
+
+  // 기존 카드만 삭제
+  list.querySelectorAll('.track-card').forEach(c => c.remove());
+
+  if (tracks.length === 0) { empty.style.display = 'flex'; return; }
+  empty.style.display = 'none';
+
+  tracks.slice().reverse().forEach(t => {
+    const card = document.createElement('div');
+    card.className = 'track-card';
+    card.innerHTML = `
+      ${t.thumbnail ? `<canvas class="mini-canvas" data-points='${JSON.stringify(t.points.slice(0, 200))}'></canvas>` : ''}
+      <div class="track-card-top">
+        <div>
+          <div class="track-name">${t.name}</div>
+          <div class="track-date">${new Date(t.startMs).toLocaleString('ko-KR')}</div>
+        </div>
+        <div class="track-badge">${activities.find(a=>a.id===t.activityType)?.icon || '🏃'}</div>
+      </div>
+      <div class="track-stats">
+        <div class="stat-item">
+          <div class="stat-val cyan">${(t.distanceM/1000).toFixed(2)}</div>
+          <div class="stat-lbl">km</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-val">${fmtDur(t.durationSec)}</div>
+          <div class="stat-lbl">시간</div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-val orange">${t.avgSpeedKph.toFixed(1)}</div>
+          <div class="stat-lbl">avg km/h</div>
+        </div>
+      </div>
+    `;
+    card.onclick = () => openReplay(t);
+    list.appendChild(card);
+
+    // 미니 경로 그리기
+    const canvas = card.querySelector('.mini-canvas');
+    if (canvas) drawMiniCanvas(canvas, t.points);
+  });
+}
+
+function drawMiniCanvas(canvas, points) {
+  if (!points || points.length < 2) return;
+  canvas.width = canvas.offsetWidth || 300;
+  canvas.height = 80;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0d1420';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  const lats = points.map(p=>p.lat), lngs = points.map(p=>p.lng);
+  const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+  const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+  const pad = 10;
+  const scaleX = (canvas.width - pad*2) / (maxLng - minLng || 1);
+  const scaleY = (canvas.height - pad*2) / (maxLat - minLat || 1);
+
+  ctx.strokeStyle = '#4affe4';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  points.forEach((p, i) => {
+    const x = pad + (p.lng - minLng) * scaleX;
+    const y = canvas.height - pad - (p.lat - minLat) * scaleY;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // 시작/끝 점
+  const s = points[0], e = points[points.length-1];
+  const sx = pad + (s.lng - minLng) * scaleX, sy = canvas.height - pad - (s.lat - minLat) * scaleY;
+  const ex = pad + (e.lng - minLng) * scaleX, ey = canvas.height - pad - (e.lat - minLat) * scaleY;
+  ctx.fillStyle = '#34d399'; ctx.beginPath(); ctx.arc(sx, sy, 4, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#ff6b35'; ctx.beginPath(); ctx.arc(ex, ey, 4, 0, Math.PI*2); ctx.fill();
+}
+
+// ═══════════════════════════════════════════════════════════
+//  REPLAY
+// ═══════════════════════════════════════════════════════════
+async function openReplay(track) {
+  replay.track = track;
+  replay.points = track.points || [];
+  replay.photos = track.photos || [];
+  replay.idx = 0;
+  replay.playing = false;
+  replay.speed = 1;
+
+  document.getElementById('rp-name').textContent = track.name;
+  document.getElementById('rp-dist').textContent = (track.distanceM/1000).toFixed(2) + ' km';
+  document.getElementById('rp-dur').textContent = fmtDur(track.durationSec);
+  document.getElementById('rp-spd').textContent = track.maxSpeedKph.toFixed(1) + ' km/h';
+  document.getElementById('rp-elev').textContent = '+' + Math.round(track.elevGainM) + ' m';
+  document.getElementById('seek-bar').value = 0;
+  document.getElementById('btn-speed').textContent = '1×';
+
+  showScreen('replay');
+
+  if (!replay.map) {
+    replay.map = L.map('replay-map', { zoomControl: false, attributionControl: false })
+      .setView([37.5665, 126.978], 15);
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 19 }).addTo(replay.map);
+  }
+
+  // 기존 레이어 제거
+  if (replay.polyline) replay.polyline.remove();
+  if (replay.playedLine) replay.playedLine.remove();
+  if (replay.dotMarker) replay.dotMarker.remove();
+  replay.map.eachLayer(l => { if (l instanceof L.Marker) l.remove(); });
+
+  if (replay.points.length < 2) return;
+
+  const latlngs = replay.points.map(p => [p.lat, p.lng]);
+
+  // 전체 경로 (반투명)
+  replay.polyline = L.polyline(latlngs, { color: 'rgba(255,255,255,.15)', weight: 3, dashArray: '6,6' }).addTo(replay.map);
+
+  // 재생 경로
+  replay.playedLine = L.polyline([], { color: '#4affe4', weight: 5, lineCap: 'round' }).addTo(replay.map);
+
+  // 현재 위치 마커
+  const dotIcon = L.divIcon({ className:'', html:'<div class="my-dot"></div>', iconSize:[16,16], iconAnchor:[8,8] });
+  replay.dotMarker = L.marker(latlngs[0], { icon: dotIcon }).addTo(replay.map);
+
+  // 사진 마커
+  replay.photos.forEach(ph => {
+    const photoIcon = L.divIcon({ className:'', html:'<div class="photo-marker">📸</div>', iconSize:[28,28], iconAnchor:[14,14] });
+    L.marker([ph.lat, ph.lng], { icon: photoIcon }).addTo(replay.map);
+  });
+
+  // 경계 맞춤
+  replay.map.fitBounds(replay.polyline.getBounds(), { padding: [60, 60] });
+
+  updateReplayUI(0);
+}
+
+function togglePlay() {
+  replay.playing ? pauseReplay() : startReplay();
+}
+
+function startReplay() {
+  if (replay.idx >= replay.points.length - 1) replay.idx = 0;
+  replay.playing = true;
+  document.getElementById('btn-play').textContent = '⏸';
+
+  replay.interval = setInterval(() => {
+    if (replay.idx >= replay.points.length - 1) { pauseReplay(); return; }
+    replay.idx++;
+    updateReplayUI(replay.idx);
+  }, Math.max(16, 50 / replay.speed));
+}
+
+function pauseReplay() {
+  replay.playing = false;
+  clearInterval(replay.interval);
+  document.getElementById('btn-play').textContent = '▶';
+}
+
+function updateReplayUI(idx) {
+  const pts = replay.points;
+  if (!pts.length) return;
+  const pt = pts[idx];
+
+  // 경로 업데이트
+  replay.playedLine.setLatLngs(pts.slice(0, idx+1).map(p => [p.lat, p.lng]));
+  replay.dotMarker.setLatLng([pt.lat, pt.lng]);
+
+  // 카메라 따라가기
+  replay.map.panTo([pt.lat, pt.lng], { animate: true, duration: .3 });
+
+  // 스탯
+  document.getElementById('lv-spd').textContent = pt.speed.toFixed(1);
+  document.getElementById('lv-alt').textContent = Math.round(pt.alt || 0);
+  document.getElementById('lv-dist').textContent = (pt.dist/1000).toFixed(2) + ' km';
+
+  // 시크바
+  document.getElementById('seek-bar').value = Math.round(idx / (pts.length-1) * 1000);
+}
+
+function onSeek(val) {
+  pauseReplay();
+  const idx = Math.round(val / 1000 * (replay.points.length - 1));
+  replay.idx = idx;
+  updateReplayUI(idx);
+}
+
+function seekToStart() { pauseReplay(); replay.idx = 0; updateReplayUI(0); document.getElementById('seek-bar').value = 0; }
+
+const speeds = [1, 2, 4, 8];
+function cycleSpeed() {
+  const i = speeds.indexOf(replay.speed);
+  replay.speed = speeds[(i+1) % speeds.length];
+  document.getElementById('btn-speed').textContent = replay.speed + '×';
+  if (replay.playing) { pauseReplay(); startReplay(); }
+}
+
+// ═══════════════════════════════════════════════════════════
+//  VIDEO EXPORT (Canvas + MediaRecorder)
+// ═══════════════════════════════════════════════════════════
+let exportCancelled = false;
+
+async function startExport() {
+  if (!replay.points.length) { showToast('경로 데이터가 없어요'); return; }
+  if (!window.MediaRecorder) { showToast('이 브라우저는 영상 생성을 지원하지 않아요'); return; }
+
+  exportCancelled = false;
+  document.getElementById('export-modal').classList.remove('hidden');
+  document.getElementById('export-fill').style.width = '0%';
+  document.getElementById('export-pct').textContent = '0%';
+
+  const canvas = document.getElementById('vid-canvas');
+  const ctx = canvas.getContext('2d');
+  const track = replay.track;
+  const points = replay.points;
+  const photos = replay.photos;
+
+  // 사진 미리 로드
+  const photoImgs = await Promise.all(photos.map(ph => new Promise(res => {
+    const img = new Image();
+    img.onload = () => res({ img, ph });
+    img.onerror = () => res(null);
+    img.src = ph.dataUrl;
+  }))).then(arr => arr.filter(Boolean));
+
+  const W = 1080, H = 1920, FPS = 30, DURATION = 30;
+  const TOTAL_FRAMES = FPS * DURATION;
+
+  let mimeType = 'video/webm;codecs=vp9';
+  if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/webm';
+
+  const stream = canvas.captureStream(FPS);
+  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8_000_000 });
+  const chunks = [];
+  recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+
+  recorder.onstop = () => {
+    if (exportCancelled) return;
+    const blob = new Blob(chunks, { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `trail_${Date.now()}.webm`;
+    a.click();
+    URL.revokeObjectURL(url);
+    document.getElementById('export-modal').classList.add('hidden');
+    showToast('✅ 영상 다운로드 완료!');
+  };
+
+  recorder.start(100);
+
+  // 프레임 루프
+  const proj = makeProjection(points, W, H);
+
+  for (let f = 0; f < TOTAL_FRAMES; f++) {
+    if (exportCancelled) { recorder.stop(); return; }
+    const progress = f / TOTAL_FRAMES;
+    const pct = Math.round(progress * 100);
+    document.getElementById('export-fill').style.width = pct + '%';
+    document.getElementById('export-pct').textContent = pct + '%';
+
+    renderVideoFrame(ctx, W, H, progress, points, photos, photoImgs, track, proj, f);
+
+    // 브라우저 숨쉬기 (UI 블로킹 방지)
+    if (f % 10 === 0) await new Promise(r => setTimeout(r, 0));
+  }
+
+  recorder.stop();
+}
+
+function cancelExport() {
+  exportCancelled = true;
+  document.getElementById('export-modal').classList.add('hidden');
+}
+
+// ── VIDEO FRAME RENDERER ─────────────────────────────────────────────────────
+function makeProjection(points, W, H) {
+  const lats = points.map(p=>p.lat), lngs = points.map(p=>p.lng);
+  const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+  const minLng = Math.min(...lngs), maxLng = Math.max(...lngs);
+  const mapTop = H * 0.14, mapBot = H * 0.70;
+  const pad = 100;
+  return {
+    project(lat, lng) {
+      const latR = maxLat - minLat || 0.001, lngR = maxLng - minLng || 0.001;
+      const x = pad + ((lng - minLng) / lngR) * (W - pad*2);
+      const y = mapBot - pad - ((lat - minLat) / latR) * (mapBot - mapTop - pad*2);
+      return { x, y };
+    }
+  };
+}
+
+// 별 위치 (고정 랜덤)
+const STARS = Array.from({length:60}, () => [Math.random(), Math.random(), Math.random() * 3 + 1]);
+
+function renderVideoFrame(ctx, W, H, progress, points, photos, photoImgs, track, proj, frame) {
+  // ① 배경
+  const bg = ctx.createLinearGradient(0,0,0,H);
+  bg.addColorStop(0, '#030508'); bg.addColorStop(.5, '#0a0e1a'); bg.addColorStop(1, '#030508');
+  ctx.fillStyle = bg; ctx.fillRect(0,0,W,H);
+
+  // ② 지도 영역 배경
+  ctx.fillStyle = '#0d1420';
+  ctx.fillRect(0, H*.14, W, H*.56);
+
+  // ③ 그리드
+  ctx.strokeStyle = 'rgba(74,255,228,0.06)'; ctx.lineWidth = 1;
+  for (let i=0;i<=8;i++) { const x=W*i/8; ctx.beginPath(); ctx.moveTo(x,H*.14); ctx.lineTo(x,H*.7); ctx.stroke(); }
+  for (let i=0;i<=8;i++) { const y=H*.14+(H*.56)*i/8; ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+
+  // ④ 별
+  STARS.forEach(([rx,ry,sz]) => {
+    const alpha = (Math.sin(frame/30 + rx*10) + 1)/2 * .7 + .1;
+    ctx.fillStyle = `rgba(180,210,255,${alpha})`;
+    ctx.beginPath(); ctx.arc(rx*W, ry*H*.14, sz*.5, 0, Math.PI*2); ctx.fill();
+  });
+
+  const visCnt = Math.max(2, Math.round(points.length * progress));
+
+  // ⑤ 글로우 경로
+  ctx.shadowColor = '#4affe4'; ctx.shadowBlur = 20;
+  ctx.strokeStyle = 'rgba(74,255,228,.25)'; ctx.lineWidth = 16;
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (let i=0;i<visCnt;i++) {
+    const {x,y} = proj.project(points[i].lat, points[i].lng);
+    i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // ⑥ 메인 경로 (속도 그라디언트)
+  for (let i=1;i<visCnt;i++) {
+    const t = Math.min(1, points[i].speed / 20);
+    ctx.strokeStyle = lerpColor('#4affe4','#ff6b35',t);
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    const a = proj.project(points[i-1].lat, points[i-1].lng);
+    const b = proj.project(points[i].lat, points[i].lng);
+    ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+  }
+
+  // ⑦ 현재 위치 점
+  const cur = proj.project(points[visCnt-1].lat, points[visCnt-1].lng);
+  ctx.shadowColor = '#ff6b35'; ctx.shadowBlur = 30;
+  ctx.fillStyle = 'rgba(255,107,53,.3)'; ctx.beginPath(); ctx.arc(cur.x,cur.y,28,0,Math.PI*2); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cur.x,cur.y,14,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#ff6b35'; ctx.beginPath(); ctx.arc(cur.x,cur.y,10,0,Math.PI*2); ctx.fill();
+
+  // ⑧ 사진 카드 (최근 2장)
+  const curDist = points[visCnt-1].dist;
+  const visPhotos = photoImgs.filter(({ph}) => ph.dist <= curDist).slice(-2);
+  visPhotos.forEach(({img, ph}, idx) => {
+    const CW=300, CH=220, CX=40+idx*(CW+20), CY=H*.71+20;
+    ctx.shadowColor='#000'; ctx.shadowBlur=20;
+    ctx.fillStyle='#1f2937'; roundRect(ctx, CX,CY,CW,CH,16); ctx.fill();
+    ctx.shadowBlur=0;
+
+    ctx.save();
+    roundRect(ctx, CX+8, CY+8, CW-16, CH-50, 10); ctx.clip();
+    ctx.drawImage(img, CX+8, CY+8, CW-16, CH-50);
+    ctx.restore();
+
+    ctx.fillStyle='#6b7280'; ctx.font='22px Inter';
+    ctx.fillText(fmtTime(ph.ts), CX+12, CY+CH-18);
+    ctx.fillStyle='rgba(74,255,228,.6)'; ctx.font='22px Inter';
+    ctx.fillText('📸', CX+CW-40, CY+CH-18);
+  });
+
+  // ⑨ 브랜딩
+  ctx.fillStyle='#4affe4'; ctx.font='bold 36px Orbitron, sans-serif'; ctx.textAlign='left';
+  ctx.fillText('TRAIL', 40, 70);
+  ctx.fillStyle='#ff6b35'; ctx.fillText('REPLAY', 148, 70);
+  ctx.fillStyle='#9ca3af'; ctx.font='26px Inter'; ctx.fillText(track.name, 40, 108);
+
+  // ⑩ 스탯 패널
+  const pt = points[visCnt-1];
+  const elapsed = pt.ts - points[0].ts;
+  const statPanel = [
+    ['시간', fmtMs(elapsed)],
+    ['거리', (pt.dist/1000).toFixed(2)+' km'],
+    ['속도', pt.speed.toFixed(1)+' km/h'],
+    ['고도', Math.round(pt.alt||0)+' m'],
+  ];
+  const panelY = H*.87;
+  ctx.fillStyle='rgba(10,14,26,.85)'; ctx.fillRect(0, panelY, W, H*.1);
+  ctx.strokeStyle='rgba(74,255,228,.15)'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(0,panelY); ctx.lineTo(W,panelY); ctx.stroke();
+
+  statPanel.forEach(([lbl,val],i) => {
+    const cx = W/4*i + W/8;
+    ctx.fillStyle='#f0f4f8'; ctx.font='bold 38px Orbitron, sans-serif'; ctx.textAlign='center';
+    ctx.fillText(val, cx, panelY+52);
+    ctx.fillStyle='#6b7280'; ctx.font='22px Inter';
+    ctx.fillText(lbl, cx, panelY+84);
+    if(i>0) { ctx.strokeStyle='rgba(255,255,255,.08)'; ctx.beginPath(); ctx.moveTo(W/4*i,panelY+20); ctx.lineTo(W/4*i,panelY+H*.1-20); ctx.stroke(); }
+  });
+
+  // ⑪ 고도 프로파일
+  const profTop=H*.96, profH=H*.035;
+  const alts = points.map(p=>p.alt||0);
+  const minA=Math.min(...alts), maxA=Math.max(...alts), rA=maxA-minA||1;
+  const profPath = new Path2D();
+  profPath.moveTo(0, profTop+profH);
+  for(let i=0;i<visCnt;i++) {
+    const x = W*i/(points.length-1);
+    const y = profTop+profH - ((alts[i]-minA)/rA)*profH;
+    profPath.lineTo(x,y);
+  }
+  profPath.lineTo(W*(visCnt-1)/(points.length-1), profTop+profH);
+  profPath.closePath();
+  const profGrad = ctx.createLinearGradient(0,profTop,0,profTop+profH);
+  profGrad.addColorStop(0,'rgba(74,255,228,.5)'); profGrad.addColorStop(1,'rgba(74,255,228,.02)');
+  ctx.fillStyle=profGrad; ctx.fill(profPath);
+
+  // ⑫ 진행 바
+  const barY = H-14;
+  ctx.fillStyle='rgba(255,255,255,.1)'; ctx.fillRect(0,barY,W,8);
+  const barGrad = ctx.createLinearGradient(0,0,W,0);
+  barGrad.addColorStop(0,'#4affe4'); barGrad.addColorStop(1,'#ff6b35');
+  ctx.fillStyle=barGrad; ctx.fillRect(0,barY,W*progress,8);
+
+  ctx.textAlign='left';
+}
+
+// ═══════════════════════════════════════════════════════════
+//  UTILS
+// ═══════════════════════════════════════════════════════════
+function haversine(lat1,lon1,lat2,lon2) {
+  const R=6371000, dLat=(lat2-lat1)*Math.PI/180, dLon=(lon2-lon1)*Math.PI/180;
+  const a=Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+
+function drawMiniMap(points) {
+  if (!points || points.length < 2) return null;
+  const c = document.createElement('canvas');
+  c.width=300; c.height=80;
+  drawMiniCanvas(c, points);
+  return c.toDataURL();
+}
+
+function lerpColor(c1, c2, t) {
+  const p=n=>'0x'+n.slice(1);
+  const r=n=>parseInt(n,16);
+  const a=c1.slice(1), b=c2.slice(1);
+  const ri=i=>Math.round(r(a.slice(i,i+2))*(1-t)+r(b.slice(i,i+2))*t).toString(16).padStart(2,'0');
+  return '#'+ri(0)+ri(2)+ri(4);
+}
+
+function roundRect(ctx, x,y,w,h,r) {
+  ctx.beginPath();
+  ctx.moveTo(x+r,y); ctx.lineTo(x+w-r,y); ctx.quadraticCurveTo(x+w,y,x+w,y+r);
+  ctx.lineTo(x+w,y+h-r); ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);
+  ctx.lineTo(x+r,y+h); ctx.quadraticCurveTo(x,y+h,x,y+h-r);
+  ctx.lineTo(x,y+r); ctx.quadraticCurveTo(x,y,x+r,y); ctx.closePath();
+}
+
+function pad(n) { return String(n).padStart(2,'0'); }
+function fmtDur(s) { const h=Math.floor(s/3600),m=Math.floor((s%3600)/60); return h>0?`${h}시간 ${pad(m)}분`:`${m}분 ${pad(s%60)}초`; }
+function fmtMs(ms) { const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor((s%3600)/60); return h>0?`${pad(h)}:${pad(m)}:${pad(s%60)}`:`${pad(m)}:${pad(s%60)}`; }
+function fmtTime(ms) { const d=new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════════
+openDB().then(() => {
+  loadTrackList();
+  showScreen('home');
+}).catch(e => {
+  console.error(e);
+  showToast('앱 초기화 실패: ' + e.message);
+});
+</script>
+</body>
+</html>
